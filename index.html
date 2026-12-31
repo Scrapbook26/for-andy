@@ -3899,10 +3899,15 @@
       });
 
       let t = 0;
-      function renderFrame() {
-        t += 0.008;
-        smoothX += (ptrX - smoothX) * 0.04;
-        smoothY += (ptrY - smoothY) * 0.04;
+      let lastAmbientMs = 0;
+      function renderFrame(now) {
+        requestAnimationFrame(renderFrame);
+        if (document.hidden || state.isMobile || state.editorOpen || (typeof turn !== 'undefined' && turn.active)) return;
+        if (now && now - lastAmbientMs < 42) return;
+        lastAmbientMs = now || performance.now();
+        t += 0.018;
+        smoothX += (ptrX - smoothX) * 0.06;
+        smoothY += (ptrY - smoothY) * 0.06;
         ctx.clearRect(0, 0, W, H);
 
         ctx.save();
@@ -3943,8 +3948,6 @@
           ctx.fillStyle = 'rgba(' + m.warmth + ', ' + alpha.toFixed(3) + ')';
           ctx.fill();
         }
-
-        requestAnimationFrame(renderFrame);
       }
       requestAnimationFrame(renderFrame);
     }
@@ -4124,6 +4127,10 @@
     /* ==========================================================================
        MODULE 7: PAGE RENDERERS (FIXED COVER, DEDICATION, TEAM, ENTRY, SEALED, BACK)
        ========================================================================== */
+    const OFFICIAL_COVER_PHOTO_URL = 'https://res.cloudinary.com/ro2vqroj/image/upload/f_auto,q_auto,w_1000/v1798694710/Video_Recap_L_C_DN_-_frame_at_0m19s.jpg';
+    const OFFICIAL_TEAM_PHOTO_URL  = 'https://res.cloudinary.com/ro2vqroj/image/upload/f_auto,q_auto,w_1200/v1798695757/DSC0100000.png';
+    const OFFICIAL_TEAM_LIGHTBOX_URL = 'https://res.cloudinary.com/ro2vqroj/image/upload/f_auto,q_auto,w_2000/v1798695757/DSC0100000.png';
+
     function renderFrontCover() {
       return (
         '<div class="cover-front" data-autofit-cover="true">' +
@@ -4154,7 +4161,7 @@
               '<div class="cover-photo-backing" aria-hidden="true"></div>' +
               '<div class="cover-photo-card">' +
                 '<div class="cover-photo-inner">' +
-                  '<img src="' + ART.coverHorizon + '" alt="Cover keepsake for Andy" data-framed-photo="1" data-pan-x="0" data-pan-y="0" data-zoom="1" data-nat-w="600" data-nat-h="440" />' +
+                  '<img src="' + OFFICIAL_COVER_PHOTO_URL + '" alt="Cover keepsake for Andy" decoding="async" style="position:static;width:100%;height:100%;object-fit:cover;object-position:56% 62%;transform-origin:57% 72%;transform:scale(1.28);transition:none;" />' +
                 '</div>' +
               '</div>' +
             '</div>' +
@@ -4194,8 +4201,8 @@
           '<div class="page-inner is-artbook-photo" data-autofit-static="true">' +
             '<div class="ab-l1-hero-wrap" data-static-hero="true" style="height:48%;">' +
               '<div class="neo-photo-print is-hero-print">' +
-                '<div class="photo-box photo-zoomable" data-lightbox-src="' + ART.saigonRooftop + '" data-lightbox-caption="Shared Milestones — For Andy" data-lightbox-meta="Bosch to Keenfinity">' +
-                  '<img src="' + ART.saigonRooftop + '" alt="Shared milestones" data-framed-photo="1" data-pan-x="0" data-pan-y="0" data-zoom="1" data-nat-w="600" data-nat-h="420" />' +
+                '<div class="photo-box photo-zoomable" data-lightbox-src="' + OFFICIAL_TEAM_LIGHTBOX_URL + '" data-lightbox-caption="Shared Milestones — For Andy" data-lightbox-meta="Bosch to Keenfinity">' +
+                  '<img src="' + OFFICIAL_TEAM_PHOTO_URL + '" alt="Shared milestones" decoding="async" style="position:static;width:100%;height:100%;object-fit:cover;object-position:center 76%;transform-origin:62% 94%;transform:scale(1.16);" />' +
                 '</div>' +
               '</div>' +
             '</div>' +
@@ -4612,7 +4619,7 @@
     /* ==========================================================================
        MODULE 9: ULTRA-RESPONSIVE SOFT-PAPER ENGINE
        ========================================================================== */
-    const NUM_SEGMENTS = 10;
+    const NUM_SEGMENTS = 6;
 
     function buildSoftPaperMesh(containerEl, frontHTML, backHTML, pageW, pageH) {
       const fittedFront = preMeasureFaceHTML(frontHTML, pageW, pageH);
@@ -5176,6 +5183,11 @@
 
     function initAtelierAmbientMotion() {
       if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+      let ambientRaf = 0;
+
+      function wakeAmbient() {
+        if (!ambientRaf) ambientRaf = requestAnimationFrame(tickAmbient);
+      }
 
       window.addEventListener('pointermove', function (e) {
         if (state.isMobile || state.editorOpen || turn.active) {
@@ -5185,31 +5197,30 @@
         }
         const nx = (e.clientX / Math.max(1, window.innerWidth)) - 0.5;
         const ny = (e.clientY / Math.max(1, window.innerHeight)) - 0.5;
-        ambientTilt.targetRy = nx * 1.6;
-        ambientTilt.targetRx = -ny * 1.2;
-
-        document.documentElement.style.setProperty('--light-x', (24 + nx * 14).toFixed(1) + '%');
-        document.documentElement.style.setProperty('--light-y', (18 + ny * 12).toFixed(1) + '%');
+        ambientTilt.targetRy = nx * 1.4;
+        ambientTilt.targetRx = -ny * 1.0;
+        wakeAmbient();
       }, { passive: true });
 
       document.addEventListener('pointerleave', function () {
         ambientTilt.targetRx = 0;
         ambientTilt.targetRy = 0;
+        wakeAmbient();
       });
 
       function tickAmbient() {
-        if (!state.isMobile && !state.editorOpen && !turn.active) {
-          ambientTilt.rx += (ambientTilt.targetRx - ambientTilt.rx) * 0.08;
-          ambientTilt.ry += (ambientTilt.targetRy - ambientTilt.ry) * 0.08;
-          if (Math.abs(ambientTilt.rx) > 0.01 || Math.abs(ambientTilt.ry) > 0.01) {
-            dom.camera.style.transition = 'none';
-            dom.camera.style.transform =
-              'scale(' + ambientTilt.baseScale + ') rotateX(' + ambientTilt.rx.toFixed(3) + 'deg) rotateY(' + ambientTilt.ry.toFixed(3) + 'deg)';
-          }
+        ambientRaf = 0;
+        if (state.isMobile || state.editorOpen || turn.active) return;
+        ambientTilt.rx += (ambientTilt.targetRx - ambientTilt.rx) * 0.12;
+        ambientTilt.ry += (ambientTilt.targetRy - ambientTilt.ry) * 0.12;
+        const diff = Math.abs(ambientTilt.targetRx - ambientTilt.rx) + Math.abs(ambientTilt.targetRy - ambientTilt.ry);
+        dom.camera.style.transition = 'none';
+        dom.camera.style.transform =
+          'scale(' + ambientTilt.baseScale + ') rotateX(' + ambientTilt.rx.toFixed(3) + 'deg) rotateY(' + ambientTilt.ry.toFixed(3) + 'deg)';
+        if (diff > 0.012) {
+          ambientRaf = requestAnimationFrame(tickAmbient);
         }
-        requestAnimationFrame(tickAmbient);
       }
-      requestAnimationFrame(tickAmbient);
     }
 
     function initAtelierCursor() {
@@ -5314,10 +5325,16 @@
         setMode('read');
       }
 
+      let cursorRaf = 0;
+      function wakeCursor() {
+        if (!cursorRaf) cursorRaf = requestAnimationFrame(renderCursorLoop);
+      }
+
       window.addEventListener('pointermove', function (e) {
         targetX = e.clientX;
         targetY = e.clientY;
         evaluatePointer(e.clientX, e.clientY, e.target);
+        if (visible) wakeCursor();
       }, { passive: true });
 
       document.addEventListener('pointerleave', function () {
@@ -5326,16 +5343,17 @@
       });
 
       function renderCursorLoop() {
-        if (visible) {
-          curX += (targetX - curX) * 0.36;
-          curY += (targetY - curY) * 0.36;
-          curRot += (targetRot - curRot) * 0.25;
-          ringEl.style.transform =
-            'translate3d(' + curX.toFixed(1) + 'px, ' + curY.toFixed(1) + 'px, 0) rotate(' + curRot.toFixed(2) + 'deg)';
+        cursorRaf = 0;
+        if (!visible) return;
+        curX += (targetX - curX) * 0.42;
+        curY += (targetY - curY) * 0.42;
+        curRot += (targetRot - curRot) * 0.28;
+        ringEl.style.transform =
+          'translate3d(' + curX.toFixed(1) + 'px, ' + curY.toFixed(1) + 'px, 0) rotate(' + curRot.toFixed(2) + 'deg)';
+        if (Math.abs(targetX - curX) > 0.35 || Math.abs(targetY - curY) > 0.35 || Math.abs(targetRot - curRot) > 0.2) {
+          cursorRaf = requestAnimationFrame(renderCursorLoop);
         }
-        requestAnimationFrame(renderCursorLoop);
       }
-      requestAnimationFrame(renderCursorLoop);
     }
 
     function initBookInteractions() {
